@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日本史：幕末・明治の貿易と産業</title>
+    
+    <!-- React & ReactDOM (Core Libraries) -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel (JSX Transformer) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons (用于内部UIパーツのみ) -->
+    <script src="https://unpkg.com/lucide@0.263.1/dist/umd/lucide.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Zen Maru Gothic', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            height: 100vh;
+            overflow: hidden;
+        }
+        .timeline-line {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background-color: #e2e8f0;
+            transform: translateX(-50%);
+            z-index: 0;
+        }
+        .card-anim {
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .card-anim:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 20px;
+        }
+        
+        /* Modal Animation */
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .modal-content {
+            animation: modalFadeIn 0.2s ease-out forwards;
+        }
+        
+        /* Badge Animation */
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            80% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .badge-pop {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        
+        /* Hide scrollbar for tab navigation */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // --- Icon Component Wrapper ---
+        // UI内部の矢印や正誤判定マークにはアイコンを使用しますが、
+        // タイトルやタブのアイコンは削除済みです。
+        const Icon = ({ name, size = 18, className = "" }) => {
+            const [isReady, setIsReady] = useState(!!(window.lucide && window.lucide.icons));
+
+            useEffect(() => {
+                if (!isReady) {
+                    const timer = setInterval(() => {
+                        if (window.lucide && window.lucide.icons) {
+                            setIsReady(true);
+                            clearInterval(timer);
+                        }
+                    }, 100);
+                    return () => clearInterval(timer);
+                }
+            }, [isReady]);
+
+            const iconData = window.lucide && window.lucide.icons ? window.lucide.icons[name] : null;
+            if (!iconData) return <span className={`inline-block ${className}`} style={{width: size, height: size}}></span>;
+            
+            return (
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width={size}
+                    height={size}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={className}
+                >
+                    {iconData.map((child, index) => {
+                        const [tag, attrs] = child;
+                        return React.createElement(tag, { ...attrs, key: index });
+                    })}
+                </svg>
+            );
+        };
+
+        // --- Utility Functions for Randomization ---
+        const shuffleArray = (array) => {
+            const newArr = [...array];
+            for (let i = newArr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+            }
+            return newArr;
+        };
+
+        const randomizeQuestionData = (q) => {
+            // 元の選択肢から「①」などの接頭辞を削除してきれいにする
+            const cleanOptions = q.options.map(opt => opt.replace(/^[①-④❶-❹]\s*/, ''));
+            const correctOptionText = cleanOptions[q.correctIndex];
+            
+            // 選択肢をシャッフル
+            const shuffledOptions = shuffleArray(cleanOptions);
+            
+            // 正解の新しいインデックスを探す
+            const newCorrectIndex = shuffledOptions.indexOf(correctOptionText);
+            
+            return {
+                ...q,
+                options: shuffledOptions,
+                correctIndex: newCorrectIndex
+            };
+        };
+
+        // --- Data Definitions ---
+
+        const TIMELINE_DATA = [
+            { year: 1853, type: 'politics', title: 'ペリー来航', desc: '浦賀に来航。開国を要求。' },
+            { year: 1854, type: 'politics', title: '日米和親条約', desc: '鎖国の終了。下田・箱館の開港。' },
+            { year: 1858, type: 'politics', title: '日米修好通商条約', desc: '【不平等条約】領事裁判権を認め、関税自主権がない。' },
+            { year: 1859, type: 'economy', title: '貿易開始（横浜・長崎・箱館）', desc: 'イギリスが最大の相手国。輸出品：生糸・茶、輸入品：毛織物・綿織物。' },
+            { year: 1860, type: 'economy', title: '五品江戸廻送令', desc: '物価高騰を防ぐため、生糸など5品目は江戸の問屋を通すよう命令（効果薄）。' },
+            { year: 1861, type: 'world', title: '米国 南北戦争勃発(〜65)', desc: '【背景】アメリカが内戦状態だったため、日本の貿易相手はイギリス中心となった。' },
+            { year: 1865, type: 'economy', title: '輸出超過のピーク', desc: '生糸の輸出が好調。しかし国内産業への打撃も。' },
+            { year: 1866, type: 'economy', title: '改税約書 調印', desc: '輸入税率を一律5%に引き下げ。安価な外国製品が流入し、輸入超過へ転じる。' },
+            { year: 1868, type: 'politics', title: '明治維新', desc: '五箇条の御誓文。新政府の発足。' },
+            { year: 1871, type: 'politics', title: '廃藩置県', desc: '中央集権国家の成立。' },
+            { year: 1872, type: 'economy', title: '富岡製糸場 操業開始', desc: '【殖産興業】群馬県。官営模範工場。フランスの技術導入。' },
+            { year: 1877, type: 'politics', title: '西南戦争', desc: '士族反乱の鎮圧。戦費調達によるインフレ発生。' },
+            { year: 1882, type: 'economy', title: '大阪紡績会社 設立', desc: '渋沢栄一。蒸気機関を用いた初の大規模紡績工場。' },
+            { year: 1886, type: 'economy', title: '企業勃興', desc: '紡績・鉄道業を中心に会社設立ブームが起きる。' },
+            { year: 1890, type: 'economy', title: '綿糸生産量が輸入量を上回る', desc: '【産業革命】国内生産の確立。ガラ紡から機械紡績へ。' },
+            { year: 1894, type: 'politics', title: '日清戦争(〜95)', desc: '大陸進出の開始。' },
+            { year: 1894, type: 'economy', title: '輸出入税撤廃', desc: '綿花の輸入税・綿糸の輸出税を撤廃し、産業を保護。' },
+            { year: 1897, type: 'economy', title: '綿糸輸出量が輸入量を上回る', desc: '綿糸が主要な輸出品へと成長。' }
+        ];
+
+        // 既存のPDF問題
+        const BASIC_QUESTIONS = [
+            {
+                id: 1,
+                title: "問1: 貿易開始時の国際情勢",
+                text: "パネル1の記述「アメリカでアがおきたこともあり」の空欄アに入る出来事と、それに関連する記述として正しいものを選びなさい。",
+                options: [
+                    "① アヘン戦争 - イギリスが清との貿易に集中していた。",
+                    "② クリミア戦争 - ロシアの南下が阻まれた。",
+                    "③ 独立戦争 - アメリカがイギリスから独立した。",
+                    "④ 南北戦争 - アメリカ国内の綿花生産が打撃を受け、日本の貿易相手がイギリス中心となった。"
+                ],
+                correctIndex: 3, 
+                explanation: "【正解：④】1861年から1865年にかけてアメリカで南北戦争が勃発しました。この内戦によりアメリカの綿花生産や貿易活動が停滞したため、幕末の日本の貿易相手国はイギリスが中心となりました。①のアヘン戦争は1840年、②のクリミア戦争は1853年に始まった戦争であり、時期が異なります。",
+                relatedYear: 1861
+            },
+            {
+                id: 2,
+                title: "問2: 幕末の貿易と経済",
+                text: "1860年代の貿易の影響について述べた文として、最も適当なものを選びなさい。",
+                options: [
+                    "① 幕府は貿易を統制するため、株仲間を解散させた。",
+                    "② 輸出の急増により国内物価が下落した。",
+                    "③ 金銀比価の違いにより、大量の金が日本へ流入した。",
+                    "④ 雑穀や水油などの生活必需品が大量に輸入された。",
+                    "⑤ 改税約書により輸入税が引き下げられ、輸入超過に転じる一因となった。"
+                ],
+                correctIndex: 4, 
+                explanation: "【正解：⑤】1866年に改税約書が調印され、輸入税率が一律5%に引き下げられました。これにより安価な外国製品（綿織物など）が大量に流入し、日本は輸出超過から輸入超過へと転じました。誤りについて：①株仲間の解散は天保の改革（1841年）、②輸出急増による品不足で物価は「高騰」しました。③金銀比価の差により、日本の金は海外へ大量に「流出」しました。",
+                relatedYear: 1866
+            },
+            {
+                id: 3,
+                title: "問3: 明治初期の繊維産業",
+                text: "明治政府が進めた殖産興業政策と繊維産業に関する記述として正しいものを選びなさい。",
+                options: [
+                    "① 富岡製糸場などの官営模範工場が設立され、器械製糸の技術導入が図られた。",
+                    "② 飛び杼（ひ）の使用により、手織りの綿織物生産が衰退した。",
+                    "③ 最初の鉄道が東京・神戸間で開通し、製品輸送が活発化した。",
+                    "④ 官営の八幡製鉄所が設立され、重工業化が始まった。"
+                ],
+                correctIndex: 0, 
+                explanation: "【正解：①】明治政府は殖産興業政策の一環として、生糸の品質向上と外貨獲得を目指し、フランスの技術を導入して群馬県に官営模範工場「富岡製糸場」を設立しました（1872年操業開始）。誤りについて：②飛び杼は織機の一部であり、むしろ手織りの生産性を「向上」させました。③最初の鉄道は新橋・横浜間です。④八幡製鉄所の操業開始は1901年（日清戦争後）で、時期が異なります。",
+                relatedYear: 1872
+            },
+            {
+                id: 4,
+                title: "問4: 産業革命の進展",
+                text: "日本の産業革命期における綿糸業の推移について述べた文として正しいものを選びなさい。",
+                options: [
+                    "① 1880年代に、綿糸の輸出量が輸入量を上回った。",
+                    "② 1890年に、綿糸の国内生産量が輸入量を上回った。",
+                    "③ 日露戦争後に、初めて蒸気機関を用いた紡績工場が設立された。",
+                    "④ 1910年代まで、ガラ紡による生産が主流であった。"
+                ],
+                correctIndex: 1, 
+                explanation: "【正解：②】大阪紡績会社（1882年設立）などの機械紡績の発展により、1890年には綿糸の「国内生産量」が輸入量を上回りました（産業革命の達成指標）。誤りについて：①・④綿糸の「輸出量」が輸入量を上回ったのは日清戦争後の1897年です。③蒸気機関を用いた大阪紡績会社の設立は1882年で、日露戦争（1904年）よりずっと前です。",
+                relatedYear: 1890
+            }
+        ];
+
+        // 共通テスト対策用に追加する応用問題
+        const ADVANCED_QUESTIONS = [
+            {
+                id: 5,
+                title: "問5: 開国と条約",
+                text: "1858年に締結された日米修好通商条約の内容として、誤っているものを一つ選びなさい。",
+                options: [
+                    "① 神奈川（横浜）・長崎・新潟・兵庫（神戸）の開港",
+                    "② 領事裁判権（治外法権）の承認",
+                    "③ 関税自主権の欠如（協定関税制）",
+                    "④ アヘンの輸入解禁"
+                ],
+                correctIndex: 3,
+                explanation: "【正解：④】日米修好通商条約では、アヘンの輸入は禁止されていました。これはアヘン戦争の教訓によるものです。①〜③はすべて条約に含まれる不平等な内容として正しい記述です。",
+                relatedYear: 1858
+            },
+            {
+                id: 6,
+                title: "問6: 明治維新と変革",
+                text: "明治初期の改革について述べた文として、年代順に見て最も早い出来事はどれか。",
+                options: [
+                    "① 廃藩置県により、中央集権体制が確立された。",
+                    "② 地租改正条例が交付され、土地所有権の確認と近代的税制が始まった。",
+                    "③ 五箇条の御誓文が発布され、新政府の基本方針が示された。",
+                    "④ 学制が発布され、近代的な学校教育制度が始まった。"
+                ],
+                correctIndex: 2,
+                explanation: "【正解：③】年代順は以下の通りです。\n③五箇条の御誓文（1868年）\n①廃藩置県（1871年）\n④学制（1872年）\n②地租改正（1873年）\nよって、最も早いのは③です。",
+                relatedYear: 1868
+            },
+            {
+                id: 7,
+                title: "問7: 産業の発展と戦争",
+                text: "日清戦争（1894-95）前後の日本経済の動向として正しい記述を選びなさい。",
+                options: [
+                    "① 戦争の賠償金をもとに、八幡製鉄所が建設された。",
+                    "② 戦争中に綿糸の輸入量が輸出量を初めて上回った。",
+                    "③ 戦争の影響で、鉄道の国有化が全面的に行われた。",
+                    "④ 戦争直後に、金本位制から銀本位制へと移行した。"
+                ],
+                correctIndex: 0,
+                explanation: "【正解：①】日清戦争の賠償金の一部をあてて、1901年に官営八幡製鉄所が操業を開始しました。誤りについて：②この時期は逆に「輸出量」が増加しつつありました。③鉄道国有法は日露戦争後の1906年です。④賠償金を準備金として「金本位制」を確立しました（1897年貨幣法）。",
+                relatedYear: 1894
+            },
+            {
+                id: 8,
+                title: "問8: 貿易の変遷",
+                text: "幕末から明治にかけての主要輸出品の推移として、最も適切な流れを選びなさい。",
+                options: [
+                    "① 綿糸 → 生糸 → 重工業製品",
+                    "② 生糸・茶 → 綿糸 → 綿布",
+                    "③ 石炭 → 銅 → 自動車",
+                    "④ 米 → 小麦 → 半導体"
+                ],
+                correctIndex: 1,
+                explanation: "【正解：②】幕末から明治初期は「生糸・茶」が主要輸出品でした。産業革命が進むにつれて「綿糸」の輸出が増え（1897年以降）、さらに20世紀に入ると「綿布」が主要輸出品となっていきました。",
+                relatedYear: 1897
+            },
+            {
+                id: 9,
+                title: "問9: 文明開化と社会",
+                text: "明治初期の「文明開化」に関する記述として、誤っているものを一つ選びなさい。",
+                options: [
+                    "① ザンギリ頭を叩いてみれば、文明開化の音がすると歌われた。",
+                    "② 太陽暦が採用され、1日24時間の定時法が導入された。",
+                    "③ 福沢諭吉が『学問のすゝめ』を著し、実学の重要性を説いた。",
+                    "④ ラジオ放送が開始され、情報伝達が飛躍的に速くなった。"
+                ],
+                correctIndex: 3,
+                explanation: "【正解：④】ラジオ放送の開始は1925年（大正14年）であり、明治初期の文明開化の時期ではありません。①〜③はすべて文明開化期（1870年代）の出来事です。",
+                relatedYear: 1873
+            },
+            {
+                id: 10,
+                title: "問10: 岩倉使節団",
+                text: "1871年に派遣された岩倉使節団について述べた文として、正しいものを選びなさい。",
+                options: [
+                    "① 目的の一つは、不平等条約の改正交渉を行うことであったが、失敗に終わった。",
+                    "② 全権大使は大久保利通であり、副使に伊藤博文らがいた。",
+                    "③ 帰国後、使節団のメンバーは直ちに征韓論を主張し、政府を分裂させた。",
+                    "④ アメリカとの交渉に成功し、関税自主権を完全に回復した。"
+                ],
+                correctIndex: 0,
+                explanation: "【正解：①】岩倉使節団の目的は条約改正の予備交渉でしたが、相手国に相手にされず失敗しました。しかし欧米の進んだ制度を視察したことは後の近代化に役立ちました。誤り：②全権大使は岩倉具視です。③彼らは内治優先を唱え、征韓論を「否定」しました（明治六年の政変）。④関税自主権の完全回復は1911年です。",
+                relatedYear: 1871
+            }
+        ];
+
+        const ALL_QUESTIONS_POOL = [...BASIC_QUESTIONS, ...ADVANCED_QUESTIONS];
+
+        // --- Components ---
+
+        const InstructionModal = ({ onClose }) => (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-[fadeIn_0.2s_ease-out]">
+                <div className="modal-content bg-white rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+                    <div className="bg-emerald-600 p-4 text-white flex justify-between items-center">
+                        <h2 className="font-bold text-lg flex items-center gap-2">
+                            アプリの使い方ガイド
+                        </h2>
+                        <button onClick={onClose} className="hover:bg-white/20 p-1 rounded-full transition-colors">
+                            <Icon name="X" size={20} />
+                        </button>
+                    </div>
+                    <div className="p-6 space-y-6">
+                        <div className="flex gap-4 items-start">
+                            <div className="bg-emerald-100 text-emerald-700 w-8 h-8 rounded-full flex items-center justify-center font-bold shrink-0 mt-0.5">1</div>
+                            <div>
+                                <h3 className="font-bold text-slate-800 mb-1">「共通テスト対策」はランダム出題</h3>
+                                <p className="text-sm text-slate-600">このタブでは全10問がランダムに出題されます。10問解き終わると最後にスコアが表示されます。</p>
+                            </div>
+                        </div>
+                        <div className="flex gap-4 items-start">
+                            <div className="bg-emerald-100 text-emerald-700 w-8 h-8 rounded-full flex items-center justify-center font-bold shrink-0 mt-0.5">2</div>
+                            <div>
+                                <h3 className="font-bold text-slate-800 mb-1">「復習問題」で弱点克服</h3>
+                                <p className="text-sm text-slate-600">
+                                    間違えた問題は自動的に「復習問題」タブに追加されます。
+                                    <br/><span className="text-red-500 font-bold">正解するとリストから消える</span>ので、リストを空にすることを目指しましょう！
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="p-4 bg-slate-50 border-t border-slate-100 text-center">
+                        <button 
+                            onClick={onClose}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-8 rounded-full shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5"
+                        >
+                            学習を始める
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+
+        // Memo Tab Component
+        const MemoView = () => (
+            <div className="max-w-3xl mx-auto p-4 md:p-8 animate-[fadeIn_0.3s_ease-out]">
+                <div className="bg-blue-50 p-6 rounded-xl border border-blue-100 shadow-sm mb-6">
+                    <h3 className="font-bold text-xl text-blue-800 mb-4 flex items-center gap-2">
+                        パネル1の要点（学習メモ）
+                    </h3>
+                    <div className="bg-white p-6 rounded-lg border border-blue-200 shadow-sm">
+                        <ul className="space-y-4 text-blue-900 leading-relaxed">
+                            <li className="flex items-start gap-3">
+                                <span className="font-bold text-blue-400 mt-1">●</span>
+                                <div>
+                                    <span className="font-bold text-lg">1858年：不平等条約の締結</span>
+                                    <p className="text-sm text-slate-600 mt-1">関税自主権がなく、領事裁判権を認める内容。</p>
+                                </div>
+                            </li>
+                            <li className="flex items-start gap-3">
+                                <span className="font-bold text-blue-400 mt-1">●</span>
+                                <div>
+                                    <span className="font-bold text-lg">1859年：貿易開始</span>
+                                    <p className="text-sm text-slate-600 mt-1">横浜・長崎・箱館で開始。最大の相手国はイギリス。</p>
+                                </div>
+                            </li>
+                            <li className="flex items-start gap-3">
+                                <span className="font-bold text-blue-400 mt-1">●</span>
+                                <div>
+                                    <span className="font-bold text-lg">初期貿易の特徴</span>
+                                    <p className="text-sm text-slate-600 mt-1">輸出品は生糸・茶が中心で輸出超過だった。</p>
+                                </div>
+                            </li>
+                            <li className="flex items-start gap-3">
+                                <span className="font-bold text-blue-400 mt-1">●</span>
+                                <div>
+                                    <span className="font-bold text-lg">1866年頃：輸入超過への転換</span>
+                                    <p className="text-sm text-slate-600 mt-1">改税約書による輸入税引き下げや、南北戦争終結後の綿花価格変動などが影響。</p>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        );
+
+        // Question Item Component (Shared)
+        // index prop added for sequential numbering
+        const QuestionItem = ({ q, index, activeQuestionId, onToggle, userAnswers, onAnswer, jumpToTimeline, wrongCount }) => {
+            const isOpen = activeQuestionId === q.id;
+            const userAnswer = userAnswers[q.id]; 
+            const hasAnswered = userAnswer !== undefined;
+            
+            // Extract title text without the "問X:" prefix
+            const titleText = (q.title.includes(":") ? q.title.split(":")[1] : q.title).trim();
+
+            return (
+                <div 
+                    onClick={onToggle}
+                    className={`
+                        cursor-pointer rounded-xl border transition-all duration-300 p-5 relative
+                        ${isOpen 
+                            ? 'bg-white border-emerald-500 ring-2 ring-emerald-100 shadow-lg scale-[1.01]' 
+                            : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50 shadow-sm'
+                        }
+                    `}
+                >
+                    {wrongCount > 0 && (
+                        <div className="absolute top-[-8px] right-[-8px] bg-red-500 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow-md badge-pop z-10 flex items-center gap-1">
+                            <Icon name="AlertTriangle" size={10} />
+                            ミス: {wrongCount}回
+                        </div>
+                    )}
+
+                    <div className="flex justify-between items-center mb-3">
+                        <div className="flex items-center gap-2">
+                            {/* Display sequential number based on index */}
+                            <span className={`text-xs font-bold px-3 py-1 rounded-full ${isOpen ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                                問{index + 1}
+                            </span>
+                            {hasAnswered && (
+                                userAnswer.isCorrect 
+                                    ? <span className="text-xs font-bold text-emerald-600 flex items-center gap-1"><Icon name="Check" size={12}/> 正解済み</span>
+                                    : <span className="text-xs font-bold text-red-500 flex items-center gap-1"><Icon name="X" size={12}/> 不正解</span>
+                            )}
+                        </div>
+                        {isOpen ? (
+                            <Icon name="ChevronUp" size={20} className="text-emerald-500" />
+                        ) : (
+                            <Icon name="ChevronDown" size={20} className="text-slate-400" />
+                        )}
+                    </div>
+                    {/* Display title text without ID prefix */}
+                    <h3 className="font-bold text-base mb-2">{titleText}</h3>
+                    
+                    {/* Active Question Content */}
+                    {isOpen && (
+                        <div className="mt-4 pt-4 border-t border-slate-100 animate-[fadeIn_0.3s_ease-out]" onClick={(e) => e.stopPropagation()}>
+                            <p className="text-sm md:text-base mb-4 text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">
+                                {q.text}
+                            </p>
+                            <div className="grid gap-2">
+                                {q.options.map((opt, i) => {
+                                    let btnClass = "bg-white border-slate-200 hover:bg-slate-50";
+                                    if (hasAnswered) {
+                                        if (i === q.correctIndex) {
+                                            btnClass = "bg-emerald-100 border-emerald-400 text-emerald-800 font-bold ring-1 ring-emerald-300";
+                                        } else if (i === userAnswer.index) {
+                                            btnClass = "bg-red-50 border-red-300 text-red-800 font-bold ring-1 ring-red-200";
+                                        } else {
+                                            btnClass = "bg-slate-50 border-slate-100 text-slate-400 opacity-60";
+                                        }
+                                    }
+
+                                    return (
+                                        <button 
+                                            key={i}
+                                            onClick={() => !hasAnswered && onAnswer(q.id, i, q.correctIndex)}
+                                            disabled={hasAnswered}
+                                            className={`w-full text-left text-sm p-3 rounded-lg border transition-all relative ${btnClass}`}
+                                        >
+                                            {opt}
+                                            {hasAnswered && i === q.correctIndex && (
+                                                <Icon name="CheckCircle" size={16} className="absolute right-3 top-3 text-emerald-600" />
+                                            )}
+                                            {hasAnswered && i === userAnswer.index && i !== q.correctIndex && (
+                                                <Icon name="XCircle" size={16} className="absolute right-3 top-3 text-red-500" />
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            
+                            {hasAnswered && (
+                                <div className={`mt-4 p-4 rounded-xl text-sm border animate-[fadeIn_0.3s_ease-out]
+                                    ${userAnswer.isCorrect ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-900'}
+                                `}>
+                                    <div className={`font-bold flex items-center gap-2 mb-2 text-base ${userAnswer.isCorrect ? 'text-emerald-700' : 'text-red-700'}`}>
+                                        <Icon name={userAnswer.isCorrect ? "CheckCircle" : "AlertCircle"} size={18} /> 
+                                        {userAnswer.isCorrect ? "正解！" : "残念…正解はこちら"}
+                                    </div>
+                                    <div className="font-bold mb-2 p-2 bg-white/50 rounded border border-black/5">
+                                        <span className="text-xs opacity-70 block mb-1">正解の解説</span>
+                                        <p className="leading-relaxed">{q.explanation}</p>
+                                    </div>
+                                    
+                                    {/* Jump to Timeline Button */}
+                                    {q.relatedYear && (
+                                        <button 
+                                            onClick={() => jumpToTimeline(q.relatedYear)}
+                                            className="w-full bg-white border border-slate-300 text-slate-700 font-bold py-2 rounded-lg hover:bg-slate-50 transition-colors flex items-center justify-center gap-2 shadow-sm mt-3"
+                                        >
+                                            <Icon name="Calendar" size={16} />
+                                            {q.relatedYear}年の年表を確認する
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // Quiz View
+        const QuizView = ({ questions, activeQuestionId, onToggle, userAnswers, onAnswer, jumpToTimeline, title, subtitle, showScore, scoreData, wrongCounts }) => (
+            <div className="max-w-3xl mx-auto p-4 md:p-8 animate-[fadeIn_0.3s_ease-out] pb-24">
+                <div className="mb-6">
+                    <h2 className="text-lg font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
+                        {title}
+                    </h2>
+                    {subtitle && <p className="text-xs text-slate-500 ml-7">{subtitle}</p>}
+                </div>
+                
+                {questions.length === 0 ? (
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl p-8 text-center text-slate-500">
+                        <Icon name="Smile" size={48} className="mx-auto mb-4 text-emerald-400" />
+                        <h3 className="text-lg font-bold mb-2">復習する問題はありません！</h3>
+                        <p>素晴らしい！すべての問題を克服しました。</p>
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        {questions.map((q, i) => (
+                            <QuestionItem 
+                                key={q.id}
+                                index={i} // Pass index for sequential numbering
+                                q={q}
+                                activeQuestionId={activeQuestionId}
+                                onToggle={() => onToggle(q.id)}
+                                userAnswers={userAnswers}
+                                onAnswer={onAnswer}
+                                jumpToTimeline={jumpToTimeline}
+                                wrongCount={wrongCounts ? wrongCounts[q.id] : 0}
+                            />
+                        ))}
+                    </div>
+                )}
+
+                {/* Score Panel */}
+                {showScore && scoreData && (
+                    <div className="mt-8 p-6 bg-slate-800 text-white rounded-xl shadow-xl animate-[popIn_0.5s_ease-out] text-center">
+                        <h3 className="text-xl font-bold mb-2 flex items-center justify-center gap-2">
+                            <Icon name="Award" className="text-yellow-400" /> 結果発表
+                        </h3>
+                        <div className="text-4xl font-black mb-1 text-emerald-400">
+                            {scoreData.correct} <span className="text-lg text-slate-400 font-normal">/ {scoreData.total}</span>
+                        </div>
+                        <p className="text-sm text-slate-300">正答率: {Math.round((scoreData.correct / scoreData.total) * 100)}%</p>
+                        <div className="mt-4 pt-4 border-t border-slate-700 text-xs text-slate-400">
+                            間違えた問題は「復習問題」タブに追加されました。<br/>復習して完璧にしましょう！
+                        </div>
+                    </div>
+                )}
+            </div>
+        );
+
+        // Timeline Tab Component
+        const TimelineView = ({ timelineData, targetYear, eventRefs }) => (
+            <div className="max-w-4xl mx-auto p-4 md:p-8 animate-[fadeIn_0.3s_ease-out] relative">
+                 <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur py-2 mb-6 border-b border-slate-200 flex justify-between items-center text-xs md:text-sm">
+                    <h2 className="font-bold text-slate-700 flex items-center gap-2">
+                        比較年表
+                    </h2>
+                    <div className="flex gap-3 font-bold">
+                        <span className="flex items-center gap-1.5 text-emerald-600 bg-emerald-50 px-2 py-1 rounded">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500"></span> 貿易・産業
+                        </span>
+                        <span className="flex items-center gap-1.5 text-indigo-600 bg-indigo-50 px-2 py-1 rounded">
+                            <span className="w-2 h-2 rounded-full bg-indigo-500"></span> 政治・社会
+                        </span>
+                    </div>
+                </div>
+
+                <div className="relative">
+                    {/* Center Line */}
+                    <div className="timeline-line"></div>
+
+                    <div className="space-y-8 pb-32">
+                        {timelineData.map((event, index) => {
+                            const isTarget = targetYear === event.year;
+                            const isEconomy = event.type === 'economy';
+                            const isPolitics = event.type === 'politics';
+                            const isWorld = event.type === 'world';
+
+                            return (
+                                <div 
+                                    key={index} 
+                                    ref={el => eventRefs.current[event.year] = el}
+                                    className={`
+                                        relative flex items-center justify-between group
+                                        ${isTarget ? 'opacity-100' : 'opacity-90 hover:opacity-100'}
+                                        transition-all duration-500 scroll-mt-32
+                                    `}
+                                >
+                                    {/* Left Side (Economy / Trade) */}
+                                    <div className="w-[45%] flex justify-end">
+                                        {(isEconomy || isWorld) && (
+                                            <div className={`
+                                                w-full md:max-w-sm p-4 rounded-xl border shadow-sm text-right card-anim transition-all duration-300
+                                                ${isWorld 
+                                                    ? 'bg-amber-50 border-amber-200' 
+                                                    : isTarget 
+                                                        ? 'bg-emerald-50 border-emerald-400 ring-4 ring-emerald-100/50 scale-105 shadow-lg' 
+                                                        : 'bg-white border-emerald-100 group-hover:border-emerald-300'
+                                                }
+                                            `}>
+                                                <div className="text-xs font-mono font-bold text-slate-400 mb-1">{event.year}</div>
+                                                <h4 className={`font-bold text-sm md:text-base mb-1.5 ${isWorld ? 'text-amber-800' : 'text-emerald-700'}`}>
+                                                    {event.title}
+                                                </h4>
+                                                <p className="text-xs md:text-sm text-slate-600 leading-relaxed">{event.desc}</p>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Center Dot */}
+                                    <div className="relative z-10 flex flex-col items-center justify-center w-12 shrink-0">
+                                        <div className={`
+                                            w-4 h-4 rounded-full border-2 transition-all duration-300
+                                            ${isTarget ? 'bg-emerald-500 border-white shadow-lg scale-150' : 'bg-white border-slate-300 group-hover:scale-125 group-hover:border-emerald-400'}
+                                        `}></div>
+                                    </div>
+
+                                    {/* Right Side (Politics) */}
+                                    <div className="w-[45%] flex justify-start">
+                                        {isPolitics && (
+                                            <div className={`
+                                                w-full md:max-w-sm p-4 rounded-xl border shadow-sm text-left card-anim transition-all duration-300
+                                                ${isTarget 
+                                                    ? 'bg-indigo-50 border-indigo-400 ring-4 ring-indigo-100/50 scale-105 shadow-lg' 
+                                                    : 'bg-white border-indigo-100 group-hover:border-indigo-300'
+                                                }
+                                            `}>
+                                                <div className="text-xs font-mono font-bold text-slate-400 mb-1">{event.year}</div>
+                                                <h4 className="font-bold text-sm md:text-base text-indigo-700 mb-1.5">{event.title}</h4>
+                                                <p className="text-xs md:text-sm text-slate-600 leading-relaxed">{event.desc}</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
+        );
+
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('memo'); 
+            const [activeQuestionId, setActiveQuestionId] = useState(null);
+            const [showInstructions, setShowInstructions] = useState(true);
+            const [targetYear, setTargetYear] = useState(null);
+
+            // -- Quiz States --
+            const [basicUserAnswers, setBasicUserAnswers] = useState({});
+            
+            // -- Test Prep States --
+            const [testQuestions, setTestQuestions] = useState([]);
+            const [testUserAnswers, setTestUserAnswers] = useState({});
+            
+            // -- Review Mode States --
+            const [wrongQuestionsMap, setWrongQuestionsMap] = useState({}); // { [id]: count }
+
+            const eventRefs = useRef({});
+
+            // Initialize Test Prep Questions (Randomize on mount)
+            useEffect(() => {
+                const randomized = shuffleArray(ALL_QUESTIONS_POOL).map(q => randomizeQuestionData(q));
+                setTestQuestions(randomized);
+            }, []); 
+
+            // Tab switch scroll reset
+            useEffect(() => {
+                window.scrollTo(0, 0);
+            }, [activeTab]);
+
+            // Scroll to target year
+            useEffect(() => {
+                if (activeTab === 'timeline' && targetYear && eventRefs.current[targetYear]) {
+                    setTimeout(() => {
+                        eventRefs.current[targetYear].scrollIntoView({ 
+                            behavior: 'smooth', 
+                            block: 'center' 
+                        });
+                    }, 300);
+                }
+            }, [activeTab, targetYear]);
+
+            // Handlers
+            const toggleQuestion = (qId) => setActiveQuestionId(prev => prev === qId ? null : qId);
+            
+            const jumpToTimeline = (year) => {
+                setTargetYear(year);
+                setActiveTab('timeline');
+            };
+
+            // Answer Handler for Basic Quiz
+            const handleBasicAnswer = (qId, optionIndex, correctIndex) => {
+                setBasicUserAnswers(prev => ({
+                    ...prev,
+                    [qId]: { index: optionIndex, isCorrect: optionIndex === correctIndex }
+                }));
+            };
+
+            // Answer Handler for Test Prep (with Score & Review Logic)
+            const handleTestAnswer = (qId, optionIndex, correctIndex) => {
+                const isCorrect = optionIndex === correctIndex;
+                
+                // Update answers state
+                setTestUserAnswers(prev => ({
+                    ...prev,
+                    [qId]: { index: optionIndex, isCorrect }
+                }));
+
+                // Update Wrong Questions Map for Review
+                if (!isCorrect) {
+                    setWrongQuestionsMap(prev => ({
+                        ...prev,
+                        [qId]: (prev[qId] || 0) + 1
+                    }));
+                }
+            };
+
+            // Answer Handler for Review Mode
+            const handleReviewAnswer = (qId, optionIndex, correctIndex) => {
+                const isCorrect = optionIndex === correctIndex;
+
+                if (isCorrect) {
+                    // Remove from review list if correct
+                    setWrongQuestionsMap(prev => {
+                        const newMap = { ...prev };
+                        delete newMap[qId];
+                        return newMap;
+                    });
+                } else {
+                    // Increment count if wrong again
+                    setWrongQuestionsMap(prev => ({
+                        ...prev,
+                        [qId]: prev[qId] + 1
+                    }));
+                }
+            };
+
+            // Calculate Score
+            const getScoreData = () => {
+                const answeredCount = Object.keys(testUserAnswers).length;
+                const total = testQuestions.length;
+                if (answeredCount < total) return null;
+
+                const correctCount = Object.values(testUserAnswers).filter(a => a.isCorrect).length;
+                return { correct: correctCount, total };
+            };
+
+            // Get Review Questions
+            const reviewQuestions = useMemo(() => {
+                const wrongIds = Object.keys(wrongQuestionsMap).map(Number);
+                return ALL_QUESTIONS_POOL.filter(q => wrongIds.includes(q.id));
+            }, [wrongQuestionsMap]);
+            
+            const [reviewUserAnswers, setReviewUserAnswers] = useState({});
+            const onReviewAnswerWrapper = (qId, idx, correctIdx) => {
+                setReviewUserAnswers(prev => ({...prev, [qId]: {index: idx, isCorrect: idx === correctIdx}}));
+                // Delay removal slightly so user sees result
+                setTimeout(() => {
+                    handleReviewAnswer(qId, idx, correctIdx);
+                }, 1500); 
+            };
+
+            return (
+                <div className="flex flex-col h-screen bg-slate-50 overflow-hidden relative font-sans">
+                    
+                    {/* Instructions Modal */}
+                    {showInstructions && <InstructionModal onClose={() => setShowInstructions(false)} />}
+
+                    {/* Header */}
+                    <header className="bg-slate-800 text-white shrink-0 shadow-lg z-30">
+                        <div className="p-4 flex justify-between items-center max-w-5xl mx-auto w-full">
+                            <div>
+                                <h1 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                                    日本史：貿易と産業
+                                </h1>
+                                <p className="text-[10px] md:text-xs text-slate-400 mt-0.5">
+                                    幕末〜明治の出来事を比較学習
+                                </p>
+                            </div>
+                            <button 
+                                onClick={() => setShowInstructions(true)}
+                                className="text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-full flex items-center gap-1 transition-colors border border-slate-600"
+                            >
+                                使い方
+                            </button>
+                        </div>
+
+                        {/* Navigation Tabs */}
+                        <div className="flex border-t border-slate-700 max-w-5xl mx-auto w-full overflow-x-auto no-scrollbar">
+                            {[
+                                { id: 'memo', label: '学習メモ' },
+                                { id: 'quiz', label: '確認問題' },
+                                { id: 'test_prep', label: '共通テスト対策' },
+                                { id: 'review', label: '復習問題' },
+                                { id: 'timeline', label: '比較年表' }
+                            ].map(tab => (
+                                <button 
+                                    key={tab.id}
+                                    onClick={() => setActiveTab(tab.id)}
+                                    className={`flex-1 min-w-[90px] py-3 text-xs md:text-sm font-bold flex items-center justify-center gap-2 transition-colors relative whitespace-nowrap
+                                        ${activeTab === tab.id ? 'text-white bg-slate-700' : 'text-slate-400 hover:text-white hover:bg-slate-700/50'}
+                                    `}
+                                >
+                                    {tab.label}
+                                    {activeTab === tab.id && <div className="absolute bottom-0 left-0 right-0 h-1 bg-emerald-500"></div>}
+                                    {tab.id === 'review' && Object.keys(wrongQuestionsMap).length > 0 && (
+                                        <span className="absolute top-1 right-2 w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                                    )}
+                                </button>
+                            ))}
+                        </div>
+                    </header>
+                    
+                    {/* Main Content Area */}
+                    <main className="flex-1 overflow-y-auto bg-slate-50 relative">
+                        {activeTab === 'memo' && (
+                            <MemoView />
+                        )}
+                        {activeTab === 'quiz' && (
+                            <QuizView 
+                                title="確認問題"
+                                subtitle="PDFの内容を確認しよう"
+                                questions={BASIC_QUESTIONS}
+                                activeQuestionId={activeQuestionId}
+                                onToggle={toggleQuestion}
+                                userAnswers={basicUserAnswers}
+                                onAnswer={handleBasicAnswer}
+                                jumpToTimeline={jumpToTimeline}
+                            />
+                        )}
+                        {activeTab === 'test_prep' && (
+                            <QuizView 
+                                title="共通テスト対策"
+                                subtitle="全10問・ランダム出題。最後にスコアが出ます！"
+                                questions={testQuestions}
+                                activeQuestionId={activeQuestionId}
+                                onToggle={toggleQuestion}
+                                userAnswers={testUserAnswers}
+                                onAnswer={handleTestAnswer}
+                                jumpToTimeline={jumpToTimeline}
+                                showScore={true}
+                                scoreData={getScoreData()}
+                            />
+                        )}
+                        {activeTab === 'review' && (
+                            <QuizView 
+                                title="復習問題"
+                                subtitle="間違えた問題を克服しよう（正解するとリストから消えます）"
+                                questions={reviewQuestions}
+                                activeQuestionId={activeQuestionId}
+                                onToggle={toggleQuestion}
+                                userAnswers={reviewUserAnswers}
+                                onAnswer={onReviewAnswerWrapper}
+                                jumpToTimeline={jumpToTimeline}
+                                wrongCounts={wrongQuestionsMap}
+                            />
+                        )}
+                        {activeTab === 'timeline' && (
+                            <TimelineView 
+                                timelineData={TIMELINE_DATA}
+                                targetYear={targetYear}
+                                eventRefs={eventRefs}
+                            />
+                        )}
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
